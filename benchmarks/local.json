@@ -1,0 +1,42 @@
+{
+  "datagate": {
+    "abstain_rate": 0.19047619047619047,
+    "accuracy": 1.0,
+    "canary_leaks": 0,
+    "defer_rate": 0.14285714285714285,
+    "external_usd_per_approval": 0.0,
+    "false_accept": 0.0,
+    "false_reject": 0.0,
+    "median_ms": 5.862299999999999,
+    "records_per_second": 3582.2117598894633,
+    "reproducibility": 1.0
+  },
+  "invalid_batches": 14,
+  "records": 21,
+  "repeats": 30,
+  "schema": {
+    "abstain_rate": 0.0,
+    "accuracy": 0.42857142857142855,
+    "canary_leaks": 1,
+    "defer_rate": 0.0,
+    "external_usd_per_approval": 0.0,
+    "false_accept": 0.8571428571428571,
+    "false_reject": 0.0,
+    "median_ms": 0.14915,
+    "records_per_second": 140797.85450888367,
+    "reproducibility": 1.0
+  },
+  "valid_batches": 6,
+  "weighted": {
+    "abstain_rate": 0.0,
+    "accuracy": 0.42857142857142855,
+    "canary_leaks": 1,
+    "defer_rate": 0.0,
+    "external_usd_per_approval": 0.0,
+    "false_accept": 0.8571428571428571,
+    "false_reject": 0.0,
+    "median_ms": 0.3569,
+    "records_per_second": 58840.01120762118,
+    "reproducibility": 1.0
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "name": "customer-unification",
+  "version": "v1",
+  "owner": "customer-data-steward",
+  "fields": {
+    "customer_id": "string",
+    "crm_id": "string",
+    "billing_id": "string",
+    "contact_id": "string",
+    "brand": "string",
+    "channel": "string",
+    "purpose": "string",
+    "product": "string",
+    "recommendation_score": "integer"
+  },
+  "allowed_sources": [
+    "customer-master"
+  ],
+  "purposes": [
+    "product-promotion"
+  ],
+  "classification": "synthetic",
+  "destinations": [
+    "local"
+  ],
+  "required_validators": [
+    "schema",
+    "completeness",
+    "duplicate",
+    "sensitive",
+    "source",
+    "freshness",
+    "ground_truth",
+    "contradiction",
+    "consent",
+    "eligibility",
+    "frequency"
+  ],
+  "truth_field": "customer_id",
+  "max_contacts_7d": 2,
+  "freshness_seconds": 86400,
+  "min_completeness": 1.0,
+  "min_quality": 0.9,
+  "mandatory_conditions": [],
+  "budget_usd": 0.0,
+  "policy": "local"
+}

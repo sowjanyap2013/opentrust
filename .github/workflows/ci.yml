@@ -1,0 +1,39 @@
+name: local-mvp
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Get pinned upstream ledger files for tests only
+        uses: actions/checkout@v4
+        with:
+          repository: OpenDCAI/DataFlow
+          ref: 3025ae6a7928ce08203ad93860d07de69e3ed061
+          path: .local/reference
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            dataflow/utils/jsonl_reader.py
+            dataflow/utils/pipeline_checkpoint.py
+            dataflow/utils/record_ledger.py
+      - run: python -m pip install ".[standard,dev,api]" pandas
+      - run: ruff check src tests
+      - run: mypy src
+      - run: pytest -q
+      - name: Smoke test installed CLI
+        run: |
+          cd "$RUNNER_TEMP"
+          datagate init
+          datagate demo
+          datagate plan profile.json
+          datagate run profile.json
+          datagate explain r16
+          datagate benchmark --repeats 3

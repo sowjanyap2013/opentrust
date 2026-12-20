@@ -1,0 +1,10 @@
+{
+  "source": {
+    "adapter": "local",
+    "artifact": "records.jsonl"
+  },
+  "contract": "contract.yaml",
+  "reference": "truth.json",
+  "purpose": "product-promotion",
+  "destination": "local"
+}
