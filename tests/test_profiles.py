@@ -1,15 +1,13 @@
 import tempfile
 import unittest
-from contextlib import chdir
+from contextlib import chdir, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from opentrust_datagate import fixtures, profiles, releases
+from opentrust_datagate import cli, fixtures, profiles, releases
 from opentrust_datagate.files import canonical, decode
 from opentrust_datagate.pipeline import Inputs, Pipeline
 from opentrust_datagate.validators import BASELINE, Validator, verdict
-
-EXAMPLE = Path(__file__).resolve().parents[1] / "examples/customer_unification/profile.json"
 
 
 class Profiles(unittest.TestCase):
@@ -17,7 +15,8 @@ class Profiles(unittest.TestCase):
         self.enterContext(chdir(self.enterContext(tempfile.TemporaryDirectory())))
         fixtures.generate()
         self.profile = Path("profile.json")
-        self.profile.write_bytes(EXAMPLE.read_bytes())
+        with redirect_stdout(None):
+            cli.init()
         self.inputs = profiles.load("profile.json")
         self.pipeline = Pipeline()
 
@@ -33,7 +32,7 @@ class Profiles(unittest.TestCase):
         self.assertEqual(report["validators"], (*BASELINE, "missing"))
         self.assertEqual(report["missing_validators"], ["missing"])
         self.assertFalse(report["ready_to_assess"])
-        self.assertNotIn(b"BILL-1001", canonical(report))
+        self.assertNotIn(b"sample-001", canonical(report))
         self.assertFalse(Path(".datagate").exists())
 
     def test_profile_cannot_override_contract_or_load_code(self):
@@ -72,21 +71,21 @@ class Profiles(unittest.TestCase):
         self.assertFalse(Path(".datagate").exists())
 
     def test_registered_check_and_dataflow_source(self):
-        def email_only(ctx):
-            return verdict(ctx.row.get("channel") == "email")
+        def odd_only(ctx):
+            return verdict(ctx.row.get("label") == "odd")
 
         contract = fixtures.CONTRACT.model_copy(update={
-            "required_validators": (*fixtures.CONTRACT.required_validators, "email_only"),
+            "required_validators": (*fixtures.CONTRACT.required_validators, "odd_only"),
         })
         Path("contract.yaml").write_text(contract.model_dump_json())
         raw = decode(self.profile.read_bytes())
         raw["source"]["adapter"] = "dataflow"
         self.profile.write_bytes(canonical(raw))
         inputs = profiles.load("profile.json")
-        pipeline = Pipeline(validators={"email_only": Validator("1", email_only)})
+        pipeline = Pipeline(validators={"odd_only": Validator("1", odd_only)})
         plan = profiles.plan(pipeline, inputs)
         self.assertTrue(plan["ready_to_assess"])
         run = pipeline.run(inputs, version=plan["version"])
         self.assertEqual(run.operator, "dataflow")
-        self.assertIn("email_only", run.dataset.validator_digests)
-        self.assertEqual(len(run.evidence), 20 * 12)
+        self.assertIn("odd_only", run.dataset.validator_digests)
+        self.assertEqual(len(run.evidence), 15 * 9)

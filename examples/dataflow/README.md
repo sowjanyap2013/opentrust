@@ -10,7 +10,7 @@ datagate explain r1
 datagate release
 ```
 
-For recurring jobs, set the `source` field in [the job profile](../customer_unification/profile.json) to the object below. Omit either sidecar key if the file is absent. Run `datagate plan profile.json` to inspect the result.
+For recurring jobs, run `datagate init` and set the `source` field in [the job profile](../../docs/jobs.md) to the object below. Omit either sidecar key if the file is absent. Run `datagate plan profile.json` to inspect the result.
 
 ```json
 {

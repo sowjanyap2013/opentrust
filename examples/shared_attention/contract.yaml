@@ -1,0 +1,24 @@
+{
+  "name": "optional-feedback",
+  "version": "v1",
+  "owner": "learning-services",
+  "fields": {
+    "subject": "string",
+    "contact_id": "string",
+    "brand": "string",
+    "channel": "string",
+    "purpose": "string",
+    "score": "integer"
+  },
+  "allowed_sources": ["preference-register"],
+  "purposes": ["feedback"],
+  "classification": "synthetic",
+  "destinations": ["local"],
+  "required_validators": ["source", "freshness", "sensitive", "schema",
+                          "completeness", "duplicate", "ground_truth", "contradiction",
+                          "consent", "frequency"],
+  "truth_field": "subject",
+  "max_contacts_7d": 2,
+  "freshness_seconds": 86400,
+  "budget_usd": 0
+}

@@ -26,7 +26,7 @@ def init() -> None:
         profile = profiles.Profile(
             source=profiles.Source(adapter="local", artifact="records.jsonl"),
             contract="contract.yaml", reference="truth.json",
-            purpose="product-promotion", destination="local",
+            purpose=Inputs().purpose, destination="local",
         )
         create("profile.json", profile.model_dump_json(indent=2, exclude_defaults=True).encode()
                + b"\n")
@@ -47,7 +47,7 @@ def run(profile: str, version: str | None = None) -> None:
 
 
 def ingest(artifact: str = "records.jsonl", contract: str = "contract.yaml",
-           truth: str = "truth.json", purpose: str = "product-promotion", destination: str = "local",
+           truth: str = "truth.json", purpose: str = Inputs().purpose, destination: str = "local",
            adapter: str = "local", checkpoint: str = "", ledger: str = "") -> None:
     """Bind the supplied artifact, reference, contract and adapter to a version."""
     inputs = Inputs(artifact=artifact, contract=contract, truth=truth, purpose=purpose,
@@ -103,7 +103,7 @@ def benchmark(repeats: int = 10) -> None:
 
 
 def demo() -> None:
-    """Unify synthetic customer records and verify an approved local audience."""
+    """Assess synthetic records and verify the approved local release."""
     with span("demo"):
         fixtures.generate()
         pipeline = Pipeline()

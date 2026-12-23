@@ -24,15 +24,13 @@ class Cli(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp, chdir(tmp):
             profile = invoke("init")["profile"]
-            example = Path(__file__).resolve().parents[1] / "examples/customer_unification"
-            self.assertEqual(json.loads(Path(profile).read_bytes()),
-                             json.loads((example / "profile.json").read_bytes()))
+            self.assertEqual(json.loads(Path(profile).read_bytes())["purpose"], "analytics")
             first = invoke("demo")
-            self.assertEqual(first["decisions"]["ALLOW"], 6)
+            self.assertEqual(first["decisions"], {"ALLOW": 6, "DENY": 6, "DEFER": 2, "ESCALATE": 1})
             self.assertEqual(invoke("explain", "r11")["decision"]["state"], "DEFER")
             self.assertEqual(invoke("verify", first["version"])["digest"], first["verified"])
             second = invoke("ingest", "--artifact", "records.jsonl", "--adapter", "dataflow")
-            self.assertEqual(invoke("validate")["evidence"], 220)
+            self.assertEqual(invoke("validate")["evidence"], 120)
             approved = invoke("evaluate")
             self.assertEqual(approved["version"], second["dataset_version_id"])
             release = invoke("release", "--artifact", approved["candidate"])

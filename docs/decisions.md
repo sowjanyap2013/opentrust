@@ -3,7 +3,7 @@
 1. Pin an upstream reference, map its boundaries, define the threat model and type the contract.
 2. Build deterministic evidence producers and a policy consumer with no generator dependency.
 3. Persist private run state, issue digest-bound decisions and publish a verified subset.
-4. Exercise all states with synthetic unified customer profiles and measure two baselines against the same oracle.
+4. Exercise all states with synthetic records and measure two baselines against the same oracle.
 5. Integrate DataFlow artifacts and opt-in telemetry without a serving dependency.
 6. Check the package, test fault paths and report measured results and verification gaps.
 

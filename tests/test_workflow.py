@@ -12,7 +12,7 @@ from opentrust_datagate import decisions, fixtures, policies, provenance, releas
 from opentrust_datagate.benchmark import benchmark
 from opentrust_datagate.contracts import load
 from opentrust_datagate.files import canonical, decode, read, safe, sha
-from opentrust_datagate.models import CostRecord, Result, State, ValidationResult
+from opentrust_datagate.models import Consent, CostRecord, Result, State, ValidationResult
 from opentrust_datagate.pipeline import Inputs, Pipeline, candidate_path
 from opentrust_datagate.validators import Validator
 
@@ -40,7 +40,8 @@ class Workspace(unittest.TestCase):
         self.assertEqual(provenance.read_evaluation(canonical(historic)), run)
         expected = [case.expected for case in fixtures.cases(datetime.now(UTC))]
         self.assertEqual([d.state for d in run.decisions], expected)
-        self.assertEqual(len(run.evidence), len(expected) * 11)
+        self.assertEqual(len(run.evidence), len(expected) * 8)
+        self.assertIn("ground_truth", run.decisions[9].reasons)
         self.assertIsNone(run.decisions[10].quality)
         self.assertIn("source", run.decisions[10].assessment.unavailable)
         self.assertIn("contradiction", run.decisions[12].assessment.contradictions)
@@ -56,7 +57,7 @@ class Workspace(unittest.TestCase):
         for artifact in [read(".datagate/state.sqlite"), read(releases.directory(version)
                                                                + "/openlineage.json")]:
             self.assertNotIn(b"DG-CANARY", artifact)
-            self.assertNotIn(b"BILL-1001", artifact)
+            self.assertNotIn(b"sample-001", artifact)
         self.contract(version="v2")
         other = self.judge()
         releases.publish(self.pipeline)
@@ -76,28 +77,45 @@ class Workspace(unittest.TestCase):
             self.pipeline.validate()
         self.assertFalse(safe(".datagate/releases").exists())
 
-    def test_customer_release_controls(self):
-        run = self.judge()
-        for position, reason, state in (
-            (10, "ground_truth", State.DENY), (13, "contradiction", State.ESCALATE),
-            (15, "consent", State.DENY), (16, "consent", State.DENY),
-            (17, "consent", State.DEFER), (18, "eligibility", State.DENY),
-            (19, "frequency", State.DENY),
+    def scoped_sample(self):
+        sample = fixtures.cases(datetime.now(UTC))[0]
+        scope = dict(contact_id="point", brand="test", channel="email", purpose="analytics")
+        ref = sample.attestation.model_copy(update={
+            "consent": Consent(**scope, granted=True), "product_eligible": True, "contacts_7d": 1,
+        })
+        return {**sample.row, **scope}, ref
+
+    def test_optional_release_controls(self):
+        row, ref = self.scoped_sample()
+        self.contract(max_contacts_7d=2, required_validators=(
+            *fixtures.CONTRACT.required_validators, "consent", "eligibility", "frequency",
+        ))
+        Path("records.jsonl").write_bytes(canonical(row))
+        revoked = ref.consent.model_copy(update={"granted": False})
+        for update, reason, state in (
+            ({}, None, State.ALLOW),
+            ({"consent": revoked}, "consent", State.DENY),
+            ({"consent": None}, "consent", State.DEFER),
+            ({"product_eligible": False}, "eligibility", State.DENY),
+            ({"contacts_7d": 2}, "frequency", State.DENY),
         ):
-            decision = run.decisions[position - 1]
-            self.assertEqual(decision.state, state)
-            self.assertIn(reason, decision.reasons)
-        self.assertGreater(run.decisions[14].quality, fixtures.CONTRACT.min_quality)
-        self.assertEqual(run.decisions[14].downstream_risk, "exposure")
-        first = decode(read(candidate_path(run)).splitlines()[0])
-        self.assertEqual((first["crm_id"], first["billing_id"], first["customer_id"]),
-                         ("CRM-1", "BILL-1001", "C001"))
+            with self.subTest(reason=reason, state=state):
+                attestation = ref.model_copy(update=update)
+                _, reference = fixtures.artifacts([fixtures.Case(row, attestation, state, "test")])
+                Path("truth.json").write_text(reference.model_dump_json())
+                decision = self.judge().decisions[0]
+                self.assertEqual(decision.state, state)
+                if reason:
+                    self.assertIn(reason, decision.reasons)
+                if update.get("consent") == revoked:
+                    self.assertGreater(decision.quality, fixtures.CONTRACT.min_quality)
+                    self.assertEqual(decision.downstream_risk, "exposure")
 
     def test_withdrawal_after_evaluation_requires_new_approval(self):
         run = self.judge()
         key = sha(read("records.jsonl").splitlines()[0])
         truth = decode(read("truth.json"))
-        truth["records"][key]["consent"]["granted"] = False
+        truth["records"][key]["authorized"] = False
         Path("truth.json").write_bytes(canonical(truth))
         with self.assertRaises(ValueError):
             releases.publish(self.pipeline)
@@ -107,16 +125,15 @@ class Workspace(unittest.TestCase):
         self.assertNotIn(key, releases.publish(self.pipeline).approved_records.values())
 
     def test_consent_scope_is_enforced_before_transfer(self):
-        sample = fixtures.cases(datetime.now(UTC))[0]
+        row, ref = self.scoped_sample()
+        contract = fixtures.CONTRACT.model_copy(update={"required_validators": ("consent",)})
         operation = Mock()
-        for field, value in (("channel", "sms"), ("contact_id", "CP-2"),
-                             ("brand", "business"), ("purpose", "account-service")):
-            grant = sample.attestation.consent.model_copy(update={field: value})
-            ref = sample.attestation.model_copy(update={"consent": grant})
-            _, reference = fixtures.artifacts([fixtures.Case(sample.row, ref, State.DENY, field)])
+        for field in ("channel", "contact_id", "brand", "purpose"):
+            grant = ref.consent.model_copy(update={field: "other"})
+            changed = ref.model_copy(update={"consent": grant})
+            _, reference = fixtures.artifacts([fixtures.Case(row, changed, State.DENY, field)])
             with self.assertRaises(PermissionError):
-                policies.guarded_call(fixtures.CONTRACT, "product-promotion", "local",
-                                      sample.row, reference, operation)
+                policies.guarded_call(contract, "analytics", "local", row, reference, operation)
         operation.assert_not_called()
 
     def test_manifest_event_and_dataset_tampering(self):
@@ -198,7 +215,7 @@ class Workspace(unittest.TestCase):
             for value, expected in [(1, State.DEFER), (False, State.DENY), (True, State.ALLOW)]:
                 response.read.return_value = canonical({"result": value})
                 self.assertEqual(self.judge().decisions[0].state, expected)
-            self.assertNotIn(b"contact_id", client.request.call_args.args[2])
+            self.assertNotIn(b"record_id", client.request.call_args.args[2])
 
     def test_policy_precedes_operation(self):
         operation = Mock()
@@ -209,12 +226,12 @@ class Workspace(unittest.TestCase):
             for destination, i in [("outside", 0), ("local", 8), ("local", 10),
                                    ("local", 11), ("local", 13)]:
                 with self.assertRaises(PermissionError):
-                    policies.guarded_call(contract, "product-promotion", destination, cases[i].row,
+                    policies.guarded_call(contract, "analytics", destination, cases[i].row,
                                           reference, operation)
             opa.assert_not_called()
             operation.assert_not_called()
             opa.return_value = State.ALLOW
-            policies.guarded_call(contract, "product-promotion", "local", cases[0].row,
+            policies.guarded_call(contract, "analytics", "local", cases[0].row,
                                   reference, operation)
             operation.assert_called_once_with(canonical(cases[0].row))
 

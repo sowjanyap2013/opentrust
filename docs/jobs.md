@@ -8,14 +8,20 @@ Run `datagate init` once. It preserves existing files. Keep these responsibiliti
 
 | File | Maintainer | Contents |
 | --- | --- | --- |
-| [profile.json](../examples/customer_unification/profile.json) | Job operator | Source adapter and file, contract and reference paths, purpose and destination |
-| [contract.yaml](../examples/customer_unification/contract.yaml) | Data owner | Allowed uses, required checks, evidence lifetime and release conditions |
-| [truth.json](../examples/customer_unification/README.md) | Trusted curator | Independent facts tied to each proposed record |
+| `profile.json` | Job operator | Source adapter and file, contract and reference paths, purpose and destination |
+| `contract.yaml` | Data owner | Allowed uses, required checks, evidence lifetime and release conditions |
+| `truth.json` | Trusted curator | Independent facts tied to each proposed record |
 | records.jsonl | Upstream data team | Final source records, one object per line |
 
 All paths are relative to the working directory, including paths inside a profile stored in a subdirectory. Keep credentials out of these files. The core install reads JSON. The standard install also reads YAML profiles and contracts, and Parquet data.
 
 The `local` adapter takes a finished file. For [DataFlow](../examples/dataflow/README.md), use `dataflow` and optionally supply checkpoint and ledger paths. A platform that can produce a local extract can use the same workflow. Live service connections and scheduled execution are outside this package.
+
+## Reference format
+
+In `truth.json`, the `records` object maps each row’s digest to its attestation. Compute the key with `sha(canonical(row))` from `opentrust_datagate.files` after adapter normalization. Changing any field requires a new attestation.
+
+Each attestation includes `source`, `version`, `authorized` and `observed_at`. Use an allowed source and a timestamp with a time zone. Supply `expected` for the ground truth check and `independent_findings` for the contradiction check. For a complete file, run `datagate demo` in a fresh directory and inspect the generated `truth.json`.
 
 ## Assess a snapshot
 
@@ -51,4 +57,4 @@ The run ID must match the latest evaluation. Publication uses the recorded input
 
 ## Upgrade from 0.1.0
 
-The individual CLI stages and Python registrations remain available. Finish pending assessments before upgrading or ingest again with the new code. Code changes affect dataset versions. Previously published versions can still be verified. Custom validators now use the telemetry label `custom`.
+The default purpose for new profiles and individual stages is `analytics`. Existing profiles retain their configured purpose. When running individual stages for another use, pass `--purpose` explicitly to `datagate ingest`. Re-ingest with the new code before resuming pending assessments. Previously published versions can still be verified. Custom validators now use the telemetry label `custom`.

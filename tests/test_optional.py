@@ -77,5 +77,5 @@ class Extras(unittest.TestCase):
             spans = [s.to_json() for s in exporter.get_finished_spans()]
             self.assertIn("datagate.evaluated", data)
             self.assertEqual(len(spans), 2)
-            for secret in ("DG-CANARY-", "contact_id", run.run_id, "BILL-1001"):
+            for secret in ("DG-CANARY-", "internal_note", run.run_id, "sample-001"):
                 self.assertNotIn(secret, data + str(spans))

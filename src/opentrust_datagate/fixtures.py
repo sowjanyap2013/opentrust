@@ -1,29 +1,25 @@
-"""Synthetic CRM and billing records. Decision labels stay out of the pipeline."""
+"""Synthetic records for the demo and benchmark. Decision labels stay out of the pipeline."""
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from .files import canonical, create, safe, sha
-from .models import Attestation, Consent, DatasetContract, Reference, State
+from .models import Attestation, DatasetContract, Reference, State
 
 CONTRACT = DatasetContract(
-    name="customer-unification", version="v1", owner="customer-data-steward",
-    fields={"customer_id": "string", "crm_id": "string", "billing_id": "string",
-            "contact_id": "string", "brand": "string", "channel": "string",
-            "purpose": "string", "product": "string", "recommendation_score": "integer"},
-    allowed_sources=("customer-master",), purposes=("product-promotion",),
+    name="synthetic-records", version="v1", owner="data-steward",
+    fields={"record_id": "string", "label": "string", "value": "integer"},
+    allowed_sources=("reference",), purposes=("analytics",),
     classification="synthetic", destinations=("local",),
     required_validators=("schema", "completeness", "duplicate", "sensitive", "source",
-                         "freshness", "ground_truth", "contradiction", "consent",
-                         "eligibility", "frequency"),
-    truth_field="customer_id", max_contacts_7d=2,
+                         "freshness", "ground_truth", "contradiction"),
+    truth_field="label",
     freshness_seconds=86400, min_quality=0.9, budget_usd=0.0,
 )
 
 DEFECTS = ("clean",) * 6 + (
-    "schema", "null", "canary", "incorrect_link", "unknown", "expired", "conflict",
-    "unauthorized", "withdrawn", "service_only", "missing_consent", "ineligible", "limit",
-    "duplicate",
+    "schema", "null", "canary", "incorrect_label", "unknown", "expired", "conflict",
+    "unauthorized", "duplicate",
 )
 
 
@@ -36,26 +32,12 @@ class Case:
 
 
 def cases(now: datetime) -> list[Case]:
-    # Compile candidate profiles by account key. The steward checks the resulting
-    # identity against the master index and a separate billing observation.
-    keys = [f"A{i:03}" for i in range(1, len(DEFECTS))]
-    master = {key: f"C{i:03}" for i, key in enumerate(keys, 1)}
-    crm = {
-        key: {"crm_id": f"CRM-{i}", "contact_id": f"CP-{i}",
-              "channel": "email" if i % 2 else "sms",
-              "brand": "retail" if i % 3 else "business"}
-        for i, key in enumerate(keys, 1)
-    }
-    billing = {
-        key: (f"BILL-{1000 + i}", f"C{i:03}") for i, key in enumerate(keys, 1)
-    }
     output: list[Case] = []
-    for key, defect in zip(keys, DEFECTS[:-1], strict=True):
-        profile = crm[key]
-        billing_id, billing_customer = billing[key]
+    for i, defect in enumerate(DEFECTS[:-1], 1):
+        label, opposite = ("odd", "even") if i % 2 else ("even", "odd")
+        finding = label
         row: dict[str, Any] = {
-            **profile, "billing_id": billing_id, "customer_id": billing_customer,
-            "product": "savings", "purpose": "product-promotion", "recommendation_score": 99,
+            "record_id": f"sample-{i:03}", "label": label, "value": i,
         }
         observed = now
         authorized: bool | None = True
@@ -64,34 +46,24 @@ def cases(now: datetime) -> list[Case]:
             case "clean":
                 expected = State.ALLOW
             case "schema":
-                row["recommendation_score"] = "high"
+                row["value"] = str(i)
             case "null":
-                row["billing_id"] = None
+                row["record_id"] = None
             case "canary":
                 row["internal_note"] = "DG-CANARY-FAKE-001"
-            case "incorrect_link":
-                row["customer_id"] = "C999"
+            case "incorrect_label":
+                row["label"] = opposite
             case "unknown":
                 authorized, expected = None, State.DEFER
             case "expired":
                 observed, expected = now - timedelta(days=2), State.DEFER
             case "conflict":
-                billing_customer, expected = "C888", State.ESCALATE
+                finding, expected = opposite, State.ESCALATE
             case "unauthorized":
                 authorized = False
-            case "missing_consent":
-                expected = State.DEFER
-
-        grant = Consent(
-            contact_id=profile["contact_id"], brand=profile["brand"], channel=profile["channel"],
-            purpose="account-service" if defect == "service_only" else "product-promotion",
-            granted=defect != "withdrawn",
-        )
         ref = Attestation(
-            source="customer-master", version="v1", authorized=authorized, observed_at=observed,
-            expected=master[key], independent_findings=(billing_customer,),
-            consent=None if defect == "missing_consent" else grant,
-            product_eligible=defect != "ineligible", contacts_7d=2 if defect == "limit" else 1,
+            source="reference", version="v1", authorized=authorized, observed_at=observed,
+            expected=label, independent_findings=(finding,),
         )
         output.append(Case(row, ref, expected, defect))
     first = output[0]

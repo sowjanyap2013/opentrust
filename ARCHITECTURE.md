@@ -55,13 +55,19 @@ An optional loopback OPA decision can veto otherwise eligible records. Its reque
 
 For model or transfer integrations, policies.guarded_call takes the row, trusted reference and destination-bound operation. It checks the required built-in validators, purpose and destination before passing canonical bytes to the operation. This single-row guard cannot detect batch duplicates and blocks contracts requiring custom validators. It does not grant dataset release. The host must bind the operation to the stated destination. No external data sink or model client ships here.
 
-## Customer data unification
+## Reference checks
 
-The demo joins synthetic CRM and billing records by an account key. The independent reference contains the expected master ID and billing observation. The contract selects the proposed identifier with `truth_field`. A proposed ID that disagrees with the master fails validation. Conflicting reference identities trigger review.
+The `ground_truth` validator compares the field named by `truth_field` with the curator’s `expected` value. A mismatch fails validation. The `contradiction` validator checks agreement among `independent_findings` and the expected value. A conflict triggers review unless another check requires denial.
 
-For the sample promotional audience, the consent validator matches the contact point, brand, channel and intended purpose. Each attestation covers one complete row digest, including its product and customer ID. Separate validators require product eligibility and a prior seven-day contact count below `max_contacts_7d`. The recommendation score never grants permission. These domain validators are selected by the contract. Other datasets can select different fields and checks.
+Contracts can opt into additional checks. For example, `consent` checks a grant against the contact point, brand, channel and intended purpose. `eligibility` requires a positive eligibility finding, and `frequency` requires a prior seven-day count below `max_contacts_7d`.
 
-Changing a local preference snapshot invalidates the pending approval. Publication requires a new evaluation. The snapshot has no live connection to a consent service. An operator must refresh it when permissions change. Historical verification cannot authorize future outreach.
+Changing a local reference invalidates the pending approval. Refresh the reference when permissions change and evaluate the revised inputs before publication.
+
+## Local eligibility and shared capacity
+
+An `ALLOW` decision covers a record under the evaluated contract, purpose and destination. Publication verifies the local file. Neither step grants an agent the right to spend a shared allowance. For instance, `frequency` reads a prior count from the reference. Two agents can see the same available slot, and distinct proposals can both pass `duplicate`.
+
+The [shared attention replay](examples/shared_attention/README.md) models a separate coordinator for one subject and window. A reservation immediately occupies the slot. Release checks that the agent still holds it and authority remains valid, then charges the slot once. A missing acknowledgment leaves the charge in place. This simulation is outside the DataGate pipeline. Production enforcement would require participating adapters to order conflicting operations and authority changes together and retain recovery evidence.
 
 ## Provenance and release
 
@@ -71,7 +77,7 @@ SQLite events store input configuration, validated and evaluated runs and manife
 
 ## Custom validators and source adapters
 
-Save the following in a trusted Python module. Add `email_only` to `required_validators` in the contract. Run the module from the job directory with the same registrations at each stage.
+Save the following in a trusted Python module. Add `odd_only` to `required_validators` in the sample contract. Run the module from the job directory with the same registrations at each stage.
 
 ```python
 from opentrust_datagate import profiles
@@ -79,10 +85,10 @@ from opentrust_datagate.pipeline import Pipeline
 from opentrust_datagate.releases import publish
 from opentrust_datagate.validators import Context, Validator, verdict
 
-def email_only(ctx: Context):
-    return verdict(ctx.row.get("channel") == "email")
+def odd_only(ctx):
+    return verdict(ctx.row.get("label") == "odd")
 
-pipeline = Pipeline(validators={"email_only": Validator("1", email_only)})
+pipeline = Pipeline(validators={"odd_only": Validator("1", odd_only)})
 inputs = profiles.load("profile.json")
 plan = profiles.plan(pipeline, inputs)
 if not plan["ready_to_assess"]:

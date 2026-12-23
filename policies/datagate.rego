@@ -6,6 +6,6 @@ default allow := false
 
 allow if {
     input.classification == "synthetic"
-    input.purpose == "product-promotion"
+    input.purpose == "analytics"
     input.destination == "local"
 }

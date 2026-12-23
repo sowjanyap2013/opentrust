@@ -16,7 +16,7 @@ class Inputs(Model):
     artifact: str = "records.jsonl"
     contract: str = "contract.yaml"
     truth: str = "truth.json"
-    purpose: Name = "product-promotion"
+    purpose: Name = "analytics"
     destination: Name = "local"
     adapter: Name = "local"
     checkpoint: str = ""
